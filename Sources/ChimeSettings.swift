@@ -8,6 +8,7 @@ public final class ChimeSettings: ObservableObject {
     @Published public var endHour = 18
     @Published public var frequencyMinutes = 60
     @Published public var muteWhenFocused = false
+    @Published public var bedtimeNudge = false
 
     private let defaults = UserDefaults.standard
 
@@ -20,6 +21,7 @@ public final class ChimeSettings: ObservableObject {
         defaults.set(endHour, forKey: Keys.endHour)
         defaults.set(frequencyMinutes, forKey: Keys.frequencyMinutes)
         defaults.set(muteWhenFocused, forKey: Keys.muteWhenFocused)
+        defaults.set(bedtimeNudge, forKey: Keys.bedtimeNudge)
     }
 
     public func load() {
@@ -33,6 +35,7 @@ public final class ChimeSettings: ObservableObject {
         endHour = defaults.object(forKey: Keys.endHour) as? Int ?? 18
         frequencyMinutes = defaults.object(forKey: Keys.frequencyMinutes) as? Int ?? 60
         muteWhenFocused = defaults.object(forKey: Keys.muteWhenFocused) as? Bool ?? false
+        bedtimeNudge = defaults.object(forKey: Keys.bedtimeNudge) as? Bool ?? false
     }
 }
 
@@ -43,4 +46,5 @@ private enum Keys {
     static let endHour = "endHour"
     static let frequencyMinutes = "frequencyMinutes"
     static let muteWhenFocused = "muteWhenFocused"
+    static let bedtimeNudge = "bedtimeNudge"
 }

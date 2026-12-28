@@ -8,7 +8,7 @@ You look up and it is 4pm. This app prevents that.
 ![Swift 5.9](https://img.shields.io/badge/Swift-5.9-orange.svg)
 ![MIT](https://img.shields.io/badge/license-MIT-green.svg)
 
-Current release: `v1.0.2`
+Current release: `v1.0.3`
 
 ## What it does
 
@@ -16,31 +16,36 @@ Current release: `v1.0.2`
 
 **Pomodoro timer:** 25-min work sessions, 5-min short breaks, 15-min long break after 4 sessions. Live countdown in the menu bar. Skip breaks when you are in the zone.
 
+**Bedtime nudge:** Off by default. Turn it on from the menu and it plays an alarm at 12:20 AM.
+
 **Menu bar only.** No dock icon, no window. Click the bell to see controls, start a Pomodoro, mute for an hour, or open settings.
 
-## What is new in v1.0.2
+## What is new in v1.0.3
 
-- Split the app into smaller files for menu logic, scheduling, settings, sound, and notifications
-- Fixed chime suppression across day boundaries
-- Replaced AppleScript notifications with `UNUserNotificationCenter`
-- Added a small checks target for schedule behavior
-- Cleaned up Pomodoro state handling and settings editing
+- Quit works again, including `⌘Q`
+- 15 and 30 minute chimes say the right time ("9:30 AM")
+- The bedtime nudge is now a menu option and starts off
+- Hours that run overnight, like 10 PM to 6 AM, now chime
+- The next chime shows the weekday when it is not today or tomorrow
+- Saving Settings no longer turns chimes back on
+- The download runs on Apple silicon and Intel
 
 ## Install
 
-Download from [Releases](https://github.com/a692570/HourlyChime/releases/latest), unzip, drag to Applications.
+Download the zip from [Releases](https://github.com/a692570/HourlyChime/releases/latest), unzip, and drag the app to Applications.
 
-On first launch, macOS may block it because it is not from the App Store. Right-click the app, select "Open", then click "Open" in the dialog. One-time thing.
+The app is not notarized by Apple, so macOS blocks the first launch. Open it once, then go to System Settings > Privacy & Security and click "Open Anyway". On macOS 14 and earlier you can right-click the app and choose "Open".
 
 ### Build from source
 
 ```bash
 git clone https://github.com/a692570/HourlyChime.git
 cd HourlyChime
-swift build -c release
-swift run -c release HourlyChimeChecks
-.build/release/HourlyChime
+./scripts/build-app.sh
+open dist/HourlyChime.app
 ```
+
+Run the checks with `swift run HourlyChimeChecks`.
 
 ## Keyboard shortcuts
 
@@ -78,13 +83,19 @@ Project layout:
 ```text
 HourlyChime/
 ├── Package.swift
+├── scripts/build-app.sh
 ├── Sources/
 │   ├── HourlyChime/main.swift
 │   ├── AppDelegate.swift
 │   ├── AppMenuBuilder.swift
+│   ├── BedtimeNudgeManager.swift
 │   ├── ChimeSchedule.swift
 │   ├── ChimeSettings.swift
+│   ├── DailyStatsTracker.swift
+│   ├── EndOfDayManager.swift
+│   ├── FocusStateMonitor.swift
 │   ├── NotificationManager.swift
+│   ├── PomodoroSessionManager.swift
 │   ├── PomodoroSessionManager.swift
 │   ├── SettingsView.swift
 │   ├── SettingsViewModel.swift

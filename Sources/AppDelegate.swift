@@ -69,7 +69,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             SoundPlayer.playBedtime()
             self?.notificationManager.showBedtime()
         }
-        bedtimeNudgeManager.start()
+        if settings.bedtimeNudge {
+            bedtimeNudgeManager.start()
+        }
 
         NSApp.setActivationPolicy(.accessory)
     }
@@ -221,13 +223,24 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         rebuildMenu()
     }
 
+    @objc func toggleBedtimeNudge() {
+        settings.bedtimeNudge.toggle()
+        settings.save()
+        if settings.bedtimeNudge {
+            bedtimeNudgeManager.start()
+        } else {
+            bedtimeNudgeManager.stop()
+        }
+        rebuildMenu()
+    }
+
     @objc func openSettings() {
         settingsWindowController.show()
     }
 
     @objc func testSound() {
         SoundPlayer.playChime()
-        notificationManager.showChime(hour: Calendar.current.component(.hour, from: Date()))
+        notificationManager.showChime(at: Date())
     }
 
     private func startChimeTimer() {
@@ -287,7 +300,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         dailyStats.recordWorkStartIfNeeded(now: now)
 
         SoundPlayer.playChime()
-        notificationManager.showChime(hour: Calendar.current.component(.hour, from: now))
+        notificationManager.showChime(at: now)
         rebuildMenu()
     }
 

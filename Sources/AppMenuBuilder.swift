@@ -1,7 +1,7 @@
 import Cocoa
 
-enum AppMenuBuilder {
-    static func makeMenu(
+public enum AppMenuBuilder {
+    public static func makeMenu(
         target: AnyObject,
         now: Date,
         settings: ChimeSettings,
@@ -28,6 +28,10 @@ enum AppMenuBuilder {
         let focusItem = NSMenuItem(title: "Mute when focused", action: #selector(AppDelegate.toggleMuteWhenFocused), keyEquivalent: "")
         focusItem.state = settings.muteWhenFocused ? .on : .off
         menu.addItem(focusItem)
+
+        let bedtimeItem = NSMenuItem(title: "Bedtime nudge at 12:20 AM", action: #selector(AppDelegate.toggleBedtimeNudge), keyEquivalent: "")
+        bedtimeItem.state = settings.bedtimeNudge ? .on : .off
+        menu.addItem(bedtimeItem)
 
         menu.addItem(.separator())
         menu.addItem(disabledItem(title: "🍅 Pomodoro"))
@@ -59,9 +63,12 @@ enum AppMenuBuilder {
         menu.addItem(NSMenuItem(title: launchAtLoginEnabled ? "✓ Launch at Login" : "Launch at Login", action: #selector(AppDelegate.toggleLaunchAtLogin), keyEquivalent: ""))
 
         menu.addItem(.separator())
-        menu.addItem(NSMenuItem(title: "Quit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
-
         menu.items.forEach { $0.target = target }
+
+        // Added after the loop: Quit belongs to the app, and pointing it at `target` greys it out.
+        let quitItem = NSMenuItem(title: "Quit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        quitItem.target = NSApplication.shared
+        menu.addItem(quitItem)
         return menu
     }
 

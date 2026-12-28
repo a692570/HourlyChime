@@ -13,7 +13,7 @@ enum PomodoroTransition {
     case startedWork
 }
 
-final class PomodoroSessionManager {
+public final class PomodoroSessionManager {
     static let workDuration = 25 * 60
     static let shortBreakDuration = 5 * 60
     static let longBreakDuration = 15 * 60
@@ -22,6 +22,8 @@ final class PomodoroSessionManager {
     private(set) var state: PomodoroState = .idle
     private(set) var completedWorkSessions = 0
     private var endTime: Date?
+
+    public init() {}
 
     var isActive: Bool {
         state != .idle

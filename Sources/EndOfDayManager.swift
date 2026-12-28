@@ -14,17 +14,15 @@ public final class EndOfDayManager {
     /// Returns true if the end-of-day signal should fire right now.
     /// `now` has just crossed (or is past) `endHour` on a workday.
     public func shouldFireEndOfDay(now: Date, settings: ChimeSettings, calendar: Calendar = .current) -> Bool {
-        let components = calendar.dateComponents([.weekday, .hour], from: now)
-        guard let weekday = components.weekday, let hour = components.hour else { return false }
+        let hour = calendar.component(.hour, from: now)
+        let overnight = settings.startHour > settings.endHour
 
         // Only fire when we've reached or passed the end hour
-        guard hour >= settings.endHour else { return false }
+        guard hour >= settings.endHour, !overnight || hour < settings.startHour else { return false }
 
-        // Only fire on enabled workdays
-        let dayIndex = (weekday + 5) % 7
-        guard dayIndex >= 0, dayIndex < settings.enabledDays.count, settings.enabledDays[dayIndex] else {
-            return false
-        }
+        // Only fire on enabled workdays. An overnight window ends the day after it started.
+        let workday = overnight ? ChimeSchedule.dayBefore(now, calendar) : now
+        guard ChimeSchedule.isWorkday(workday, settings: settings, calendar: calendar) else { return false }
 
         // Fire at most once per calendar day
         let todayKey = dateKey(for: now, calendar: calendar)

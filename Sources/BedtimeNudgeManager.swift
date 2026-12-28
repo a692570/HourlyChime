@@ -1,6 +1,6 @@
 import Foundation
 
-/// Fires a bedtime nudge at 12:20 AM every night.
+/// Fires a bedtime nudge at 12:20 AM every night, when turned on from the menu.
 /// Uses a UserDefaults key (date string) to fire at most once per night.
 /// Scheduling is done via a single DispatchQueue.main.asyncAfter that re-arms itself after firing.
 public final class BedtimeNudgeManager {
@@ -21,6 +21,7 @@ public final class BedtimeNudgeManager {
 
     /// Start the scheduling loop. Call once from AppDelegate.
     public func start() {
+        stop()
         scheduleNext()
     }
 
@@ -35,7 +36,8 @@ public final class BedtimeNudgeManager {
             self?.fire()
         }
         pendingWorkItem = item
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
+        // Wall-clock deadline, so time spent asleep still counts
+        DispatchQueue.main.asyncAfter(wallDeadline: .now() + delay, execute: item)
     }
 
     private func fire() {

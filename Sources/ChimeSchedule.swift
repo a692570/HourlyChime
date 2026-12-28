@@ -2,19 +2,22 @@ import Foundation
 
 public enum ChimeSchedule {
     public static func shouldChime(now: Date, settings: ChimeSettings, calendar: Calendar = .current) -> Bool {
-        let components = calendar.dateComponents([.weekday, .hour, .minute], from: now)
-        guard let weekday = components.weekday,
-              let hour = components.hour,
-              let minute = components.minute else {
+        let components = calendar.dateComponents([.hour, .minute], from: now)
+        guard let hour = components.hour, let minute = components.minute else {
             return false
         }
 
-        let dayIndex = (weekday + 5) % 7
-        guard dayIndex >= 0, dayIndex < settings.enabledDays.count, settings.enabledDays[dayIndex] else {
+        let overnight = settings.startHour > settings.endHour
+        let inWindow = overnight
+            ? hour >= settings.startHour || hour < settings.endHour
+            : hour >= settings.startHour && hour < settings.endHour
+        guard inWindow else {
             return false
         }
 
-        guard hour >= settings.startHour, hour < settings.endHour else {
+        // A window like 10 PM to 6 AM belongs to the day it starts on
+        let afterMidnight = overnight && hour < settings.endHour
+        guard isWorkday(afterMidnight ? dayBefore(now, calendar) : now, settings: settings, calendar: calendar) else {
             return false
         }
 
@@ -35,7 +38,13 @@ public enum ChimeSchedule {
                 return "Next: \(label)"
             }
 
-            return "Next: Tomorrow \(label)"
+            if let tomorrow = calendar.date(byAdding: .day, value: 1, to: now),
+               calendar.isDate(next, inSameDayAs: tomorrow) {
+                return "Next: Tomorrow \(label)"
+            }
+
+            let weekday = calendar.component(.weekday, from: next)
+            return "Next: \(calendar.shortWeekdaySymbols[weekday - 1]) \(label)"
         }
 
         return "Next: None"
@@ -45,11 +54,12 @@ public enum ChimeSchedule {
         let hour = calendar.component(.hour, from: now)
         let minute = calendar.component(.minute, from: now)
 
-        if hour >= settings.endHour {
+        let overnight = settings.startHour > settings.endHour
+        if hour >= settings.endHour && (!overnight || hour < settings.startHour) {
             return "Work day ended"
         }
 
-        let remainingMinutes = settings.endHour * 60 - (hour * 60 + minute)
+        let remainingMinutes = (settings.endHour * 60 - (hour * 60 + minute) + 24 * 60) % (24 * 60)
         let hoursLeft = remainingMinutes / 60
         let minsLeft = remainingMinutes % 60
         let endLabel = TimeFormatter.workdayEndFormatter.string(from: endDate(for: now, endHour: settings.endHour, calendar: calendar))
@@ -63,6 +73,23 @@ public enum ChimeSchedule {
         }
 
         return "\(hoursLeft)h \(minsLeft)m until \(endLabel)"
+    }
+
+    /// "9 AM" on the hour, "9:30 AM" otherwise.
+    public static func spokenTime(hour: Int, minute: Int) -> String {
+        let clockHour = hour % 12 == 0 ? 12 : hour % 12
+        let minutes = minute == 0 ? "" : String(format: ":%02d", minute)
+        return "\(clockHour)\(minutes) \(hour < 12 ? "AM" : "PM")"
+    }
+
+    static func isWorkday(_ date: Date, settings: ChimeSettings, calendar: Calendar) -> Bool {
+        // Monday is index 0 in enabledDays
+        let index = (calendar.component(.weekday, from: date) + 5) % 7
+        return index < settings.enabledDays.count && settings.enabledDays[index]
+    }
+
+    static func dayBefore(_ date: Date, _ calendar: Calendar) -> Date {
+        calendar.date(byAdding: .day, value: -1, to: date) ?? date
     }
 
     public static func chimeKey(for date: Date, calendar: Calendar = .current) -> String {

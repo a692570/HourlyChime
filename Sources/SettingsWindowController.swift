@@ -11,8 +11,6 @@ final class SettingsWindowController {
 
     func show() {
         if window == nil {
-            let viewModel = SettingsViewModel(settings: settings)
-            let contentView = SettingsView(viewModel: viewModel, settings: settings)
             let window = NSWindow(
                 contentRect: NSRect(x: 0, y: 0, width: 340, height: 180),
                 styleMask: [.titled, .closable],
@@ -20,10 +18,15 @@ final class SettingsWindowController {
                 defer: false
             )
             window.title = "Hourly Chime"
-            window.contentView = NSHostingView(rootView: contentView)
             window.center()
             window.isReleasedWhenClosed = false
             self.window = window
+        }
+
+        // Load the current values each time, not the ones from the first time it opened
+        if window?.isVisible == false {
+            let viewModel = SettingsViewModel(settings: settings)
+            window?.contentView = NSHostingView(rootView: SettingsView(viewModel: viewModel, settings: settings))
         }
 
         window?.makeKeyAndOrderFront(nil)

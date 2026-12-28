@@ -11,6 +11,7 @@
 
 # App Bundle
 *.app
+dist/
 
 # User Settings
 xcuserdata/
