@@ -67,6 +67,12 @@ struct SettingsView: View {
 
                 Spacer()
 
+                if !viewModel.hoursAreValid {
+                    Text("Start and end match")
+                        .font(.caption)
+                        .foregroundColor(.red)
+                }
+
                 Button("Cancel") {
                     NSApp.keyWindow?.close()
                 }
@@ -78,6 +84,7 @@ struct SettingsView: View {
                 }
                 .keyboardShortcut(.defaultAction)
                 .buttonStyle(.borderedProminent)
+                .disabled(!viewModel.hoursAreValid)
             }
         }
         .padding(16)

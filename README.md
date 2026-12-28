@@ -8,7 +8,7 @@ You look up and it is 4pm. This app prevents that.
 ![Swift 5.9](https://img.shields.io/badge/Swift-5.9-orange.svg)
 ![MIT](https://img.shields.io/badge/license-MIT-green.svg)
 
-Current release: `v1.0.3`
+Current release: `v1.0.4`
 
 ## What it does
 
@@ -16,19 +16,21 @@ Current release: `v1.0.3`
 
 **Pomodoro timer:** 25-min work sessions, 5-min short breaks, 15-min long break after 4 sessions. Live countdown in the menu bar. Skip breaks when you are in the zone.
 
+**End of day alert:** When your work hours end, it plays a sound and shows how long you worked and how many Pomodoros you finished. It stays quiet while muted, and you can turn it off from the menu.
+
 **Bedtime nudge:** Off by default. Turn it on from the menu and it plays an alarm at 12:20 AM.
 
 **Menu bar only.** No dock icon, no window. Click the bell to see controls, start a Pomodoro, mute for an hour, or open settings.
 
-## What is new in v1.0.3
+## What is new in v1.0.4
 
-- Quit works again, including `⌘Q`
-- 15 and 30 minute chimes say the right time ("9:30 AM")
-- The bedtime nudge is now a menu option and starts off
-- Hours that run overnight, like 10 PM to 6 AM, now chime
-- The next chime shows the weekday when it is not today or tomorrow
-- Saving Settings no longer turns chimes back on
-- The download runs on Apple silicon and Intel
+- The end of day alert has its own menu option, stays quiet while muted, and no longer fires when you open the app late
+- Opening the app or waking the Mac just before a chime no longer skips it
+- The daily summary counts overnight shifts correctly and stops counting hours when work ends
+- The menu bar Pomodoro count resets at midnight
+- Rest days say "No work day today"
+- Settings no longer saves the same start and end hour
+- "Mute when focused" is removed. It never detected Focus
 
 ## Install
 
@@ -93,9 +95,7 @@ HourlyChime/
 │   ├── ChimeSettings.swift
 │   ├── DailyStatsTracker.swift
 │   ├── EndOfDayManager.swift
-│   ├── FocusStateMonitor.swift
 │   ├── NotificationManager.swift
-│   ├── PomodoroSessionManager.swift
 │   ├── PomodoroSessionManager.swift
 │   ├── SettingsView.swift
 │   ├── SettingsViewModel.swift

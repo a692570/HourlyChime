@@ -15,9 +15,7 @@ public enum ChimeSchedule {
             return false
         }
 
-        // A window like 10 PM to 6 AM belongs to the day it starts on
-        let afterMidnight = overnight && hour < settings.endHour
-        guard isWorkday(afterMidnight ? dayBefore(now, calendar) : now, settings: settings, calendar: calendar) else {
+        guard isWorkday(shiftDay(for: now, settings: settings, calendar: calendar), settings: settings, calendar: calendar) else {
             return false
         }
 
@@ -54,6 +52,11 @@ public enum ChimeSchedule {
         let hour = calendar.component(.hour, from: now)
         let minute = calendar.component(.minute, from: now)
 
+        let day = shiftDay(for: now, settings: settings, calendar: calendar)
+        guard isWorkday(day, settings: settings, calendar: calendar) else {
+            return "No work day today"
+        }
+
         let overnight = settings.startHour > settings.endHour
         if hour >= settings.endHour && (!overnight || hour < settings.startHour) {
             return "Work day ended"
@@ -73,6 +76,26 @@ public enum ChimeSchedule {
         }
 
         return "\(hoursLeft)h \(minsLeft)m until \(endLabel)"
+    }
+
+    /// The day a moment counts toward. A window like 10 PM to 6 AM belongs to the day it starts on.
+    public static func shiftDay(for date: Date, settings: ChimeSettings, calendar: Calendar = .current) -> Date {
+        let overnight = settings.startHour > settings.endHour
+        let hour = calendar.component(.hour, from: date)
+        return overnight && hour <= settings.endHour ? dayBefore(date, calendar) : date
+    }
+
+    /// When the work window that started on `day` is over.
+    public static func shiftEnd(forShiftDay day: Date, settings: ChimeSettings, calendar: Calendar = .current) -> Date {
+        let overnight = settings.startHour > settings.endHour
+        let endDay = overnight ? calendar.date(byAdding: .day, value: 1, to: day) ?? day : day
+        return endDate(for: endDay, endHour: settings.endHour, calendar: calendar)
+    }
+
+    /// The start of the next clock minute.
+    public static func nextMinute(after date: Date, calendar: Calendar = .current) -> Date {
+        calendar.nextDate(after: date, matching: DateComponents(second: 0), matchingPolicy: .nextTime)
+            ?? date.addingTimeInterval(60)
     }
 
     /// "9 AM" on the hour, "9:30 AM" otherwise.

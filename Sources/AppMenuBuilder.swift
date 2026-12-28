@@ -25,9 +25,9 @@ public enum AppMenuBuilder {
             menu.addItem(NSMenuItem(title: "Mute for 1 hour", action: #selector(AppDelegate.muteForHour), keyEquivalent: "m"))
         }
 
-        let focusItem = NSMenuItem(title: "Mute when focused", action: #selector(AppDelegate.toggleMuteWhenFocused), keyEquivalent: "")
-        focusItem.state = settings.muteWhenFocused ? .on : .off
-        menu.addItem(focusItem)
+        let endOfDayItem = NSMenuItem(title: "End of day alert", action: #selector(AppDelegate.toggleEndOfDayAlert), keyEquivalent: "")
+        endOfDayItem.state = settings.endOfDayAlert ? .on : .off
+        menu.addItem(endOfDayItem)
 
         let bedtimeItem = NSMenuItem(title: "Bedtime nudge at 12:20 AM", action: #selector(AppDelegate.toggleBedtimeNudge), keyEquivalent: "")
         bedtimeItem.state = settings.bedtimeNudge ? .on : .off
@@ -50,7 +50,7 @@ public enum AppMenuBuilder {
         menu.addItem(disabledItem(title: "Sessions: \(pomodoroSession.completedWorkSessions)/\(PomodoroSessionManager.sessionsPerCycle)"))
 
         if let stats = dailyStats {
-            let pomodoros = stats.pomodoroCount(for: now)
+            let pomodoros = stats.pomodoroCount(for: ChimeSchedule.shiftDay(for: now, settings: settings))
             menu.addItem(disabledItem(title: "Today: \(pomodoros) 🍅 completed"))
         }
 

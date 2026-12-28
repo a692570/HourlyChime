@@ -22,11 +22,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     // Feature: daily stats tracking
     private let dailyStats = DailyStatsTracker()
 
-    // Feature: Focus mode auto-mute
-    private let focusMonitor = FocusStateMonitor()
-    // Cached pomodoro count for menu bar title (persisted across ticks)
-    private var totalDailyPomodoros: Int = 0
-
     public init(settings: ChimeSettings = ChimeSettings(), notificationManager: NotificationManager = NotificationManager()) {
         self.settings = settings
         self.notificationManager = notificationManager
@@ -44,9 +39,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
         settings.load()
 
-        // Seed today's pomodoro count from persistent storage
-        totalDailyPomodoros = dailyStats.pomodoroCount(for: Date())
-
         rebuildMenu()
         startChimeTimer()
         startMenuUpdateTimer()
@@ -57,12 +49,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             name: NSWorkspace.didWakeNotification,
             object: nil
         )
-
-        // Feature: Focus mode — start observing distributed notifications
-        focusMonitor.onFocusStateChanged = { [weak self] in
-            self?.rebuildMenu()
-        }
-        focusMonitor.startObserving()
 
         // Feature: bedtime nudge
         bedtimeNudgeManager.onNudge = { [weak self] in
@@ -77,8 +63,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     public func applicationWillTerminate(_ notification: Notification) {
-        // Feature: daily stats — show summary when user quits
-        fireDailyStatsSummaryIfNeeded(now: Date())
+        // Show the day's summary on quit, unless the end-of-day alert already did
+        let now = Date()
+        if settings.endOfDayAlert && !isMuted(at: now) && !endOfDayManager.hasFired(on: now) {
+            fireDailyStatsSummaryIfNeeded(now: now)
+        }
 
         bedtimeNudgeManager.stop()
         chimeTimer?.cancel()
@@ -87,7 +76,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         menuUpdateTimer = nil
         pomodoroTimer?.invalidate()
         pomodoroTimer = nil
-        focusMonitor.stopObserving()
         NSWorkspace.shared.notificationCenter.removeObserver(self)
         SoundPlayer.cleanup()
     }
@@ -102,6 +90,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             launchAtLoginEnabled: isLaunchAtLoginEnabled(),
             dailyStats: dailyStats
         )
+        // Keeps the menu bar count right after midnight
+        updateMenuBarTitle()
     }
 
     @objc func muteForHour() {
@@ -159,13 +149,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         switch transition {
         case .startedShortBreak:
             // A work session just finished — record it in daily stats
-            dailyStats.incrementPomodoro(for: Date())
-            totalDailyPomodoros = dailyStats.pomodoroCount(for: Date())
+            dailyStats.incrementPomodoro(for: shiftDay(for: Date()))
             notificationManager.showPomodoro(message: "Work done. Take a short break.")
         case .startedLongBreak:
             // A work session just finished — record it in daily stats
-            dailyStats.incrementPomodoro(for: Date())
-            totalDailyPomodoros = dailyStats.pomodoroCount(for: Date())
+            dailyStats.incrementPomodoro(for: shiftDay(for: Date()))
             notificationManager.showPomodoro(message: "Work done. Take a long break.")
         case .startedWork:
             notificationManager.showPomodoro(message: "Break over. Time to focus.")
@@ -178,6 +166,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func updateMenuBarTitle() {
         guard let button = statusItem.button else { return }
+        let totalDailyPomodoros = dailyStats.pomodoroCount(for: shiftDay(for: Date()))
 
         if pomodoroSession.isActive {
             let mins = pomodoroSession.secondsLeft / 60
@@ -217,8 +206,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         rebuildMenu()
     }
 
-    @objc func toggleMuteWhenFocused() {
-        settings.muteWhenFocused.toggle()
+    @objc func toggleEndOfDayAlert() {
+        settings.endOfDayAlert.toggle()
         settings.save()
         rebuildMenu()
     }
@@ -247,14 +236,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         chimeTimer?.cancel()
 
         let timer = DispatchSource.makeTimerSource(queue: .main)
-        let now = Date()
-        let calendar = Calendar.current
-        let nextMinute = calendar.date(byAdding: .minute, value: 1, to: now).flatMap {
-            calendar.date(bySetting: .second, value: 0, of: $0)
-        } ?? now.addingTimeInterval(60)
-        let delay = max(0, nextMinute.timeIntervalSince(now))
-
-        timer.schedule(deadline: .now() + delay, repeating: .seconds(30))
+        let delay = max(0, ChimeSchedule.nextMinute(after: Date()).timeIntervalSinceNow)
+        timer.schedule(wallDeadline: .now() + delay, repeating: .seconds(30))
         timer.setEventHandler { [weak self] in
             self?.checkAndPlayChime()
         }
@@ -275,19 +258,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
         guard settings.enabled else { return }
 
-        // Feature 3: Focus mode auto-mute — skip chime when focused and toggle is on
-        if settings.muteWhenFocused && focusMonitor.isFocusActive {
-            checkEndOfDay(now: now)
-            return
-        }
-
-        if let muteUntil = muteUntil, muteUntil > now {
-            checkEndOfDay(now: now)
-            return
-        }
-
-        // Feature 1 + 4: check end-of-day regardless of whether we chime
-        checkEndOfDay(now: now)
+        let muted = isMuted(at: now)
+        checkEndOfDay(now: now, muted: muted)
+        guard !muted else { return }
 
         guard ChimeSchedule.shouldChime(now: now, settings: settings) else { return }
 
@@ -297,18 +270,26 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         lastPlayedChimeKey = key
 
         // Feature 4: record work start on first chime of the day
-        dailyStats.recordWorkStartIfNeeded(now: now)
+        dailyStats.recordWorkStartIfNeeded(now: now, day: shiftDay(for: now))
 
         SoundPlayer.playChime()
         notificationManager.showChime(at: now)
         rebuildMenu()
     }
 
-    /// Feature 1: fire end-of-day sound + notification once per calendar day.
-    /// Also fires the daily stats summary (Feature 4).
-    private func checkEndOfDay(now: Date) {
-        guard endOfDayManager.shouldFireEndOfDay(now: now, settings: settings) else { return }
+    private func isMuted(at now: Date) -> Bool {
+        muteUntil.map { $0 > now } ?? false
+    }
+
+    private func shiftDay(for date: Date) -> Date {
+        ChimeSchedule.shiftDay(for: date, settings: settings)
+    }
+
+    /// Fires the end-of-day sound, notification and summary once. While muted it stays silent.
+    private func checkEndOfDay(now: Date, muted: Bool) {
+        guard settings.endOfDayAlert, endOfDayManager.shouldFireEndOfDay(now: now, settings: settings) else { return }
         endOfDayManager.markFired(now: now)
+        guard !muted else { return }
         SoundPlayer.playEndOfDay()
         notificationManager.showEndOfDay()
         fireDailyStatsSummaryIfNeeded(now: now)
@@ -316,10 +297,12 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Feature 4: fire the daily stats summary notification.
     private func fireDailyStatsSummaryIfNeeded(now: Date) {
-        let summary = dailyStats.summaryString(now: now)
+        let day = shiftDay(for: now)
+        // Hours stop counting when the work window ends
+        let end = min(now, ChimeSchedule.shiftEnd(forShiftDay: day, settings: settings))
         // Only show if there is something to report (worked at least a bit)
-        guard dailyStats.workedHours(now: now) > 0 || dailyStats.pomodoroCount(for: now) > 0 else { return }
-        notificationManager.showDailyStats(summary: summary)
+        guard dailyStats.workedHours(day: day, until: end) > 0 || dailyStats.pomodoroCount(for: day) > 0 else { return }
+        notificationManager.showDailyStats(summary: dailyStats.summaryString(day: day, until: end))
     }
 
     @objc private func handleWake() {

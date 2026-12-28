@@ -3,34 +3,29 @@ import Foundation
 /// Tracks whether the end-of-day signal has already fired today
 /// and provides the logic to determine when it should fire.
 public final class EndOfDayManager {
-    private let defaults = UserDefaults.standard
+    private let defaults: UserDefaults
 
     private enum Keys {
         static let lastEndOfDayDate = "lastEndOfDayDate"
     }
 
-    public init() {}
+    public init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+    }
 
-    /// Returns true if the end-of-day signal should fire right now.
-    /// `now` has just crossed (or is past) `endHour` on a workday.
+    /// True during the first hour after the work window ends, on a workday, once a day.
+    /// Opening the app or waking the Mac later than that stays quiet.
     public func shouldFireEndOfDay(now: Date, settings: ChimeSettings, calendar: Calendar = .current) -> Bool {
-        let hour = calendar.component(.hour, from: now)
-        let overnight = settings.startHour > settings.endHour
+        guard calendar.component(.hour, from: now) == settings.endHour else { return false }
 
-        // Only fire when we've reached or passed the end hour
-        guard hour >= settings.endHour, !overnight || hour < settings.startHour else { return false }
+        let day = ChimeSchedule.shiftDay(for: now, settings: settings, calendar: calendar)
+        guard ChimeSchedule.isWorkday(day, settings: settings, calendar: calendar) else { return false }
 
-        // Only fire on enabled workdays. An overnight window ends the day after it started.
-        let workday = overnight ? ChimeSchedule.dayBefore(now, calendar) : now
-        guard ChimeSchedule.isWorkday(workday, settings: settings, calendar: calendar) else { return false }
+        return !hasFired(on: now, calendar: calendar)
+    }
 
-        // Fire at most once per calendar day
-        let todayKey = dateKey(for: now, calendar: calendar)
-        if let lastFiredKey = defaults.string(forKey: Keys.lastEndOfDayDate), lastFiredKey == todayKey {
-            return false
-        }
-
-        return true
+    public func hasFired(on date: Date, calendar: Calendar = .current) -> Bool {
+        defaults.string(forKey: Keys.lastEndOfDayDate) == dateKey(for: date, calendar: calendar)
     }
 
     /// Mark end-of-day as fired for today so it won't repeat.

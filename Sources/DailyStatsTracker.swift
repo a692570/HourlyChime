@@ -3,14 +3,16 @@ import Foundation
 /// Tracks per-day pomodoro counts and work start time for the daily stats summary.
 /// All data is keyed by "yyyy-MM-dd" strings in UserDefaults.
 public final class DailyStatsTracker {
-    private let defaults = UserDefaults.standard
+    private let defaults: UserDefaults
 
     private enum Keys {
         static let pomodoroCountPrefix = "dailyPomodoros_"
         static let workStartPrefix = "dailyWorkStart_"
     }
 
-    public init() {}
+    public init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+    }
 
     // MARK: - Pomodoro count
 
@@ -26,25 +28,25 @@ public final class DailyStatsTracker {
     // MARK: - Work start time (first chime of the day)
 
     /// Records the work-start timestamp for the day, but only the first time it's called each day.
-    public func recordWorkStartIfNeeded(now: Date, calendar: Calendar = .current) {
-        let key = workStartKey(for: now, calendar: calendar)
+    public func recordWorkStartIfNeeded(now: Date, day: Date, calendar: Calendar = .current) {
+        let key = workStartKey(for: day, calendar: calendar)
         guard defaults.object(forKey: key) == nil else { return }
         defaults.set(now, forKey: key)
     }
 
-    /// Returns the elapsed work hours since work started today (or 0 if not started).
-    public func workedHours(now: Date, calendar: Calendar = .current) -> Double {
-        let key = workStartKey(for: now, calendar: calendar)
+    /// Hours between the first chime of `day` and `end`, or 0 if no chime played that day.
+    public func workedHours(day: Date, until end: Date, calendar: Calendar = .current) -> Double {
+        let key = workStartKey(for: day, calendar: calendar)
         guard let startDate = defaults.object(forKey: key) as? Date else { return 0 }
-        return now.timeIntervalSince(startDate) / 3600.0
+        return max(0, end.timeIntervalSince(startDate) / 3600.0)
     }
 
     // MARK: - Summary
 
     /// Returns a human-readable daily stats string.
-    public func summaryString(now: Date, calendar: Calendar = .current) -> String {
-        let pomodoros = pomodoroCount(for: now, calendar: calendar)
-        let hours = workedHours(now: now, calendar: calendar)
+    public func summaryString(day: Date, until end: Date, calendar: Calendar = .current) -> String {
+        let pomodoros = pomodoroCount(for: day, calendar: calendar)
+        let hours = workedHours(day: day, until: end, calendar: calendar)
 
         let hoursFormatted: String
         if hours < 0.1 {

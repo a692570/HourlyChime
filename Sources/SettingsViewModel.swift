@@ -14,7 +14,11 @@ public final class SettingsViewModel: ObservableObject {
         frequencyMinutes = settings.frequencyMinutes
     }
 
+    /// The same start and end hour would never chime.
+    public var hoursAreValid: Bool { startHour != endHour }
+
     public func save(to settings: ChimeSettings) {
+        guard hoursAreValid else { return }
         settings.enabledDays = enabledDays
         settings.startHour = startHour
         settings.endHour = endHour

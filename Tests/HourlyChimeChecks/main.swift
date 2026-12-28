@@ -23,6 +23,12 @@ struct Checks {
         try testSpokenTimeIncludesMinutes()
         try testBedtimeNudgeIsOffByDefault()
         try testQuitMenuItemIsEnabled()
+        try testFirstTimerCheckIsTheNextMinute()
+        try testEndOfDayOnlyRightAfterWork()
+        try testOvernightStatsStayOnOneDay()
+        try testWorkedHoursStopAtTheEndOfWork()
+        try testRestDaySaysSo()
+        try testMatchingHoursAreNotSaved()
         print("HourlyChime checks passed")
     }
 
@@ -110,6 +116,83 @@ struct Checks {
             try expect(item.isEnabled, "\(item.title) is greyed out")
         }
         try expect(menu.items.contains { $0.title == "Quit" }, "Quit is missing")
+    }
+
+    private static func testFirstTimerCheckIsTheNextMinute() throws {
+        let calendar = utcCalendar()
+        let launch = makeDate(calendar: calendar, year: 2026, month: 3, day: 16, hour: 8, minute: 59).addingTimeInterval(30)
+        let next = ChimeSchedule.nextMinute(after: launch, calendar: calendar)
+        try expect(next == makeDate(calendar: calendar, year: 2026, month: 3, day: 16, hour: 9, minute: 0), "expected 9:00, got \(next)")
+    }
+
+    private static func testEndOfDayOnlyRightAfterWork() throws {
+        let calendar = utcCalendar()
+        try withScratchDefaults { defaults in
+            let manager = EndOfDayManager(defaults: defaults)
+            func fires(_ hour: Int) -> Bool {
+                let date = makeDate(calendar: calendar, year: 2026, month: 3, day: 16, hour: hour, minute: 5)
+                return manager.shouldFireEndOfDay(now: date, settings: makeSettings(), calendar: calendar)
+            }
+            try expect(fires(18), "expected the alert at 6:05 PM")
+            try expect(!fires(23), "expected no alert when opened at 11 PM")
+            manager.markFired(now: makeDate(calendar: calendar, year: 2026, month: 3, day: 16, hour: 18, minute: 0), calendar: calendar)
+            try expect(!fires(18), "expected the alert only once a day")
+        }
+    }
+
+    private static func testOvernightStatsStayOnOneDay() throws {
+        let calendar = utcCalendar()
+        let settings = makeSettings()
+        settings.startHour = 22
+        settings.endHour = 6
+        try withScratchDefaults { defaults in
+            let stats = DailyStatsTracker(defaults: defaults)
+            let evening = makeDate(calendar: calendar, year: 2026, month: 3, day: 16, hour: 22, minute: 0)
+            let morning = makeDate(calendar: calendar, year: 2026, month: 3, day: 17, hour: 6, minute: 0)
+            let eveningDay = ChimeSchedule.shiftDay(for: evening, settings: settings, calendar: calendar)
+            let morningDay = ChimeSchedule.shiftDay(for: morning, settings: settings, calendar: calendar)
+            stats.recordWorkStartIfNeeded(now: evening, day: eveningDay, calendar: calendar)
+            stats.incrementPomodoro(for: eveningDay, calendar: calendar)
+            let summary = stats.summaryString(day: morningDay, until: morning, calendar: calendar)
+            try expect(summary == "1 pomodoro completed, 8 hrs worked", "got: \(summary)")
+        }
+    }
+
+    private static func testWorkedHoursStopAtTheEndOfWork() throws {
+        let calendar = utcCalendar()
+        let start = makeDate(calendar: calendar, year: 2026, month: 3, day: 16, hour: 9, minute: 0)
+        let night = makeDate(calendar: calendar, year: 2026, month: 3, day: 16, hour: 23, minute: 0)
+        let end = min(night, ChimeSchedule.shiftEnd(forShiftDay: night, settings: makeSettings(), calendar: calendar))
+        try withScratchDefaults { defaults in
+            let stats = DailyStatsTracker(defaults: defaults)
+            stats.recordWorkStartIfNeeded(now: start, day: start, calendar: calendar)
+            let hours = stats.workedHours(day: night, until: end, calendar: calendar)
+            try expect(hours == 9, "expected 9 hours, got \(hours)")
+        }
+    }
+
+    private static func testRestDaySaysSo() throws {
+        let calendar = utcCalendar()
+        let saturday = makeDate(calendar: calendar, year: 2026, month: 3, day: 21, hour: 10, minute: 0)
+        let text = ChimeSchedule.workdayRemainingText(now: saturday, settings: makeSettings(), calendar: calendar)
+        try expect(text == "No work day today", "got: \(text)")
+    }
+
+    private static func testMatchingHoursAreNotSaved() throws {
+        let settings = makeSettings()
+        let viewModel = SettingsViewModel(settings: settings)
+        viewModel.startHour = 18
+        viewModel.endHour = 18
+        viewModel.save(to: settings)
+        try expect(settings.startHour == 9, "matching hours should not be saved")
+    }
+
+    private static func withScratchDefaults(_ body: (UserDefaults) throws -> Void) throws {
+        let name = "hourlychime.checks"
+        let defaults = UserDefaults(suiteName: name)!
+        defaults.removePersistentDomain(forName: name)
+        defer { defaults.removePersistentDomain(forName: name) }
+        try body(defaults)
     }
 
     private static func makeSettings() -> ChimeSettings {

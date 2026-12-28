@@ -2,7 +2,7 @@
 # Builds dist/HourlyChime.app and the release zip. Usage: scripts/build-app.sh [version]
 set -euo pipefail
 cd "$(dirname "$0")/.."
-VERSION="${1:-1.0.3}"
+VERSION="${1:-1.0.4}"
 APP="dist/HourlyChime.app"
 
 rm -rf dist
